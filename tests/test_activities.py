@@ -1,6 +1,7 @@
 """Activities in isolation, via ``ActivityEnvironment``."""
 
 import dataclasses
+import warnings
 from datetime import timedelta
 
 import pytest
@@ -33,16 +34,34 @@ async def test_write_projects_write_id() -> None:
     acts = _acts(fake)
     out = await ActivityEnvironment().run(acts.write, WriteInput(text="Alice likes tea"))
     assert out.write_id == "w1"
-    # default extraction logic flows through
-    assert fake.calls[-1].kwargs.get("extraction_logic") == "fast"
 
 
 async def test_write_start_returns_id() -> None:
     fake = FakeXmemoryInstance()
     acts = _acts(fake)
-    out = await ActivityEnvironment().run(acts.write_start, WriteInput(text="x", extraction_logic="deep"))
+    out = await ActivityEnvironment().run(acts.write_start, WriteInput(text="x"))
     assert out.write_id == "w1"
-    assert fake.calls[-1].kwargs.get("extraction_logic") == "deep"
+
+
+@pytest.mark.parametrize("activity_name", ["write", "write_start"])
+@pytest.mark.parametrize("request_logic", [None, "fast", "deep"])
+@pytest.mark.parametrize("config_logic", [None, "fast", "deep"])
+async def test_text_write_sends_no_extraction_logic(
+    activity_name: str, request_logic: str | None, config_logic: str | None
+) -> None:
+    # xmemory runs one extraction pipeline for every write, so no mode goes out,
+    # whatever the request or the worker config carries.
+    fake = FakeXmemoryInstance()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        config = XmemoryConfig(instance_id="inst-1", default_extraction_logic=config_logic)
+    acts = XmemoryActivities(config)
+    acts.bind(fake)
+    await ActivityEnvironment().run(
+        getattr(acts, activity_name), WriteInput(text="Alice likes tea", extraction_logic=request_logic)
+    )
+    assert fake.calls[-1].method == ("write" if activity_name == "write" else "write_async")
+    assert "extraction_logic" not in fake.calls[-1].kwargs
 
 
 async def test_write_status_projects_enum_to_str() -> None:
@@ -237,9 +256,22 @@ async def test_structured_mutations_skip_extraction() -> None:
     assert call.text_or_query == ""
 
 
-async def test_text_write_still_sends_extraction_logic() -> None:
+async def test_text_write_sends_no_structured_mutations() -> None:
     fake = FakeXmemoryInstance()
     acts = _acts(fake)
     await ActivityEnvironment().run(acts.write, WriteInput(text="Alice likes tea"))
-    assert fake.calls[-1].kwargs.get("extraction_logic") == "fast"
     assert "structured_mutations" not in fake.calls[-1].kwargs
+
+
+def test_write_input_payload_with_extraction_logic_still_decodes() -> None:
+    # Activity inputs scheduled by 1.1.0 carry extraction_logic; a worker running
+    # this build must still decode them.
+    from temporalio.api.common.v1 import Payload
+    from temporalio.converter import DataConverter
+
+    payload = Payload(
+        metadata={"encoding": b"json/plain"},
+        data=b'{"diff_engine":null,"extraction_logic":"deep","structured_mutations":null,"text":"remember this"}',
+    )
+    [decoded] = DataConverter.default.payload_converter.from_payloads([payload], [WriteInput])
+    assert decoded == WriteInput(text="remember this", extraction_logic="deep")

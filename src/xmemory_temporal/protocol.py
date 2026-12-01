@@ -31,6 +31,7 @@ class XmemoryInstanceProtocol(Protocol):
         text: str = ...,
         *,
         structured_mutations: Any = ...,
+        # Accepted and ignored by the SDK; this package never passes it.
         extraction_logic: Any = ...,
         diff_engine: bool | None = ...,
         timeout: float | None = ...,
@@ -41,6 +42,7 @@ class XmemoryInstanceProtocol(Protocol):
         text: str = ...,
         *,
         structured_mutations: Any = ...,
+        # Accepted and ignored by the SDK; this package never passes it.
         extraction_logic: Any = ...,
         diff_engine: bool | None = ...,
         timeout: float | None = ...,

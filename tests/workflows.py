@@ -144,3 +144,19 @@ class ZeroPollDurableWriteWorkflow:
             max_wait=timedelta(minutes=15),
         )
         return out.write_status
+
+
+@workflow.defn
+class ExtractionLogicWorkflow:
+    """Passes ``extraction_logic`` explicitly and through the old ``"deep"`` default.
+
+    A history recorded from it by release 1.1.0 is checked in, so this exact body
+    must keep replaying against later builds: leave it unchanged.
+    """
+
+    @workflow.run
+    async def run(self, text: str) -> str:
+        mem = xmemory_for_workflow()
+        await mem.write(text, extraction_logic="fast")
+        out = await mem.write_durable(text, poll_interval=timedelta(seconds=1))
+        return out.write_status

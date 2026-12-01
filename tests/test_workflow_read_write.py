@@ -1,5 +1,6 @@
 """Read and write through a real (time-skipping) Temporal worker + the plugin."""
 
+import logging
 import uuid
 
 import pytest
@@ -97,3 +98,37 @@ async def test_write_retries_when_opted_in(env: WorkflowEnvironment) -> None:
         )
     assert fake.count("write") == 3  # two failures + one success
     assert write_id == "w1"
+
+
+async def test_workflow_writes_send_no_extraction_logic(
+    env: WorkflowEnvironment, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The workflow passes extraction_logic to write() and the worker config sets
+    # a default; neither reaches xmemory, and the explicit one is logged as
+    # deprecated.
+    from xmemory._models import WriteQueueStatus  # type: ignore[import-not-found]
+
+    from .workflows import ExtractionLogicWorkflow
+
+    fake = FakeXmemoryInstance()
+    fake.status_sequence([WriteQueueStatus.COMPLETED])
+    with pytest.warns(DeprecationWarning):
+        config = XmemoryConfig(instance_id="inst-1", default_extraction_logic="deep")
+    tq = f"tq-{uuid.uuid4()}"
+    async with Worker(
+        env.client,
+        task_queue=tq,
+        workflows=[ExtractionLogicWorkflow],
+        plugins=[XmemoryPlugin(config, instance=fake)],
+    ):
+        with caplog.at_level(logging.WARNING):
+            status = await env.client.execute_workflow(
+                ExtractionLogicWorkflow.run, "Alice likes tea", id=f"wf-{uuid.uuid4()}", task_queue=tq
+            )
+    assert status == "completed"
+    writes = [c for c in fake.calls if c.method in ("write", "write_async")]
+    assert [c.method for c in writes] == ["write", "write_async"]
+    assert all("extraction_logic" not in c.kwargs for c in writes)
+    deprecations = [r for r in caplog.records if "extraction_logic is deprecated" in r.getMessage()]
+    assert len(deprecations) == 1
+    assert "xmemory write:" in deprecations[0].getMessage()

@@ -129,20 +129,21 @@ class WorkflowXmemory:
         """Write memory, from free ``text`` or explicit ``structured_mutations``.
 
         Structured mutations carry their own primary keys and skip extraction, so
-        they apply deterministically and are safe to retry.
+        they apply deterministically and are safe to retry. ``extraction_logic``
+        is deprecated and ignored.
         """
+        _warn_if_extraction_logic("write", extraction_logic)
         return await workflow.execute_activity(
             ACTIVITY_WRITE,
             WriteInput(
                 text=text,
-                extraction_logic=extraction_logic,
                 diff_engine=diff_engine,
                 structured_mutations=structured_mutations,
             ),
             result_type=WriteOutput,
             start_to_close_timeout=self._write_timeout,
             retry_policy=self._write_retry,
-            summary=self._summary("write", text, extraction_logic),
+            summary=self._summary("write", text),
         )
 
     # --- durable async write ------------------------------------------------
@@ -151,23 +152,26 @@ class WorkflowXmemory:
         self,
         text: str = "",
         *,
-        extraction_logic: str | None = "deep",
+        extraction_logic: str | None = None,
         diff_engine: bool | None = None,
         structured_mutations: list[dict[str, Any]] | None = None,
     ) -> WriteStartOutput:
-        """Enqueue a write and return its id, without waiting for it to finish."""
+        """Enqueue a write and return its id, without waiting for it to finish.
+
+        ``extraction_logic`` is deprecated and ignored.
+        """
+        _warn_if_extraction_logic("write_async_start", extraction_logic)
         return await workflow.execute_activity(
             ACTIVITY_WRITE_START,
             WriteInput(
                 text=text,
-                extraction_logic=extraction_logic,
                 diff_engine=diff_engine,
                 structured_mutations=structured_mutations,
             ),
             result_type=WriteStartOutput,
             start_to_close_timeout=self._write_start_timeout,
             retry_policy=self._write_retry,
-            summary=self._summary("write_start", text, extraction_logic),
+            summary=self._summary("write_start", text),
         )
 
     async def write_status(self, write_id: str) -> WriteStatusOutput:
@@ -184,7 +188,7 @@ class WorkflowXmemory:
         self,
         text: str = "",
         *,
-        extraction_logic: str | None = "deep",
+        extraction_logic: str | None = None,
         diff_engine: bool | None = None,
         structured_mutations: list[dict[str, Any]] | None = None,
         poll_interval: timedelta | None = None,
@@ -200,11 +204,12 @@ class WorkflowXmemory:
         idempotent, freely-retryable polls.
 
         A ``not_found`` is terminal immediately: ``write_async`` is transactional,
-        so the id it returns is always queryable.
+        so the id it returns is always queryable. ``extraction_logic`` is
+        deprecated and ignored.
         """
+        _warn_if_extraction_logic("write_durable", extraction_logic)
         start = await self.write_async_start(
             text,
-            extraction_logic=extraction_logic,
             diff_engine=diff_engine,
             structured_mutations=structured_mutations,
         )
@@ -281,13 +286,22 @@ class WorkflowXmemory:
             )
         return None
 
-    def _summary(self, op: str, content: str, logic: str | None = None) -> str:
+    def _summary(self, op: str, content: str) -> str:
         label = f"xmemory {op}"
-        if logic:
-            label += f" ({logic})"
         if self._include_content:
             return f"{label}: {content[:60]}"
         return f"{label}: {len(content)} chars"
+
+
+def _warn_if_extraction_logic(op: str, extraction_logic: str | None) -> None:
+    # The workflow logger, not `warnings.warn`: it skips replay, so a long-lived
+    # workflow warns once per call rather than again on every replay.
+    if extraction_logic is not None:
+        workflow.logger.warning(
+            "xmemory %s: extraction_logic is deprecated and ignored; xmemory runs one extraction "
+            "pipeline for every write. Stop passing it.",
+            op,
+        )
 
 
 def xmemory_for_workflow(

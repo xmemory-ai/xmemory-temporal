@@ -17,7 +17,7 @@ A TypeScript port with the same API ships as
 - **Memory as Activities.** `read`, `write`, `write_async` + `write_status` run
   as Activities (all I/O stays out of workflow code, so workflows replay
   deterministically).
-- **A durable deep write.** `write_durable(text)` enqueues a write and polls it
+- **A durable write.** `write_durable(text)` enqueues a write and polls it
   to completion from the workflow, so a multi-minute extraction survives worker
   restarts — the poll state lives in workflow history, not a worker process.
 - **A near-zero-diff migration.** The workflow-side handle mirrors the plain
@@ -98,7 +98,7 @@ an opaque Temporal activity timeout.
 from datetime import timedelta
 
 mem = xmemory_for_workflow(
-    read_timeout=timedelta(seconds=60),     # a deep read on a large instance
+    read_timeout=timedelta(seconds=60),     # a slow read on a large instance
     write_timeout=timedelta(minutes=5),
 )
 ```
@@ -110,7 +110,7 @@ two can never disagree: lowering a workflow's budget lowers the client's with it
 
 ## Durable writes
 
-`write_durable(text)` enqueues a deep write and polls it to completion from the
+`write_durable(text)` enqueues a write and polls it to completion from the
 workflow, so the wait is a Temporal timer in server-side history rather than a
 blocked activity slot. Redeploy the worker fleet mid-write and nothing is lost:
 the poll loop resumes on the new worker and completes.

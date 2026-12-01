@@ -5,9 +5,10 @@ config is safe to log, serialize, and persist into Temporal history.
 """
 
 import os
+import warnings
 from datetime import timedelta
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 DEFAULT_API_KEY_ENV = "XMEM_API_KEY"
 DEFAULT_CLIENT_MARGIN_SECONDS = 5
@@ -76,10 +77,24 @@ class XmemoryConfig(BaseModel):
     # Temporal could abandon a write_start whose POST still enqueues server-side,
     # and a later durable-write retry would double-enqueue.
     client_margin_seconds: int = DEFAULT_CLIENT_MARGIN_SECONDS
-    default_extraction_logic: str = "fast"
+    # Deprecated and ignored: xmemory runs one extraction pipeline for every
+    # write, so no mode is sent. Still accepted so existing configs keep loading.
+    default_extraction_logic: str | None = None
     # Summaries are visible to anyone with namespace access, and memory text is
     # often personal, so content is redacted unless a caller opts in.
     include_content_in_summary: bool = False
+
+    @model_validator(mode="after")
+    def _warn_deprecated_extraction_logic(self) -> "XmemoryConfig":
+        if self.default_extraction_logic is not None:
+            warnings.warn(
+                "XmemoryConfig.default_extraction_logic is deprecated and ignored: xmemory runs one "
+                "extraction pipeline for every write. Remove it from your config.",
+                DeprecationWarning,
+                # Past pydantic's validator entry point, to the caller's line.
+                stacklevel=3,
+            )
+        return self
 
     def resolve_api_key(self) -> str:
         """Read the API key from the environment.

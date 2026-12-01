@@ -69,8 +69,8 @@ Each module verified in isolation, no worker involved.
 
 - **`test_replayer.py`** — records a workflow history in the time-skipping
   environment and replays it with `Replayer`, catching nondeterminism within a
-  run. A representative checked-in history corpus (to catch a future build
-  breaking replay of a *past* one) is a documented follow-up.
+  run. It also replays histories recorded by past releases and checked into
+  `tests/histories/`, to catch a build that breaks replay of a *past* one.
 
 ### 5. End-to-end (live)
 
