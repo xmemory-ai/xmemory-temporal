@@ -37,6 +37,12 @@ pip install xmemory-temporal
 
 Requires Python 3.10+ and `temporalio` 1.30+.
 
+**Extraction settings** (1.2.0). The plugin sends no extraction mode: `default_extraction_logic`
+and the `extraction_logic` arguments are accepted, ignored and deprecated. 1.2.0 needs `xmemory-ai`
+0.28.2 or later, the first release that sends no mode when none is passed, and an xmemory API that
+extracts every text write the same way, as api.xmemory.ai does since 30 November 2026. An older
+self-hosted API runs its own default extraction for a write that names none.
+
 ## Quickstart
 
 Register the plugin on your **Client**; the Worker inherits it automatically:
