@@ -103,7 +103,7 @@ All memory I/O runs in Activities, so the Workflow stays deterministic and repla
 
 ## Write durably
 
-A deep xmemory extraction can take minutes. `write_durable` enqueues the write and then polls its status from the Workflow, so the wait is a Temporal timer in server-side history rather than a blocked Activity slot. Redeploy your Worker fleet mid-write and nothing is lost — the poll loop resumes on the new worker and completes.
+An xmemory extraction can take minutes. `write_durable` enqueues the write and then polls its status from the Workflow, so the wait is a Temporal timer in server-side history rather than a blocked Activity slot. Redeploy your Worker fleet mid-write and nothing is lost — the poll loop resumes on the new worker and completes.
 
 ```python
 status = await mem.write_durable(text, max_wait=timedelta(minutes=15))

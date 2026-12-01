@@ -1,7 +1,9 @@
 """Auto-capture interceptor: projection, sampling, and fail-open behavior."""
 
 import uuid
+import warnings
 
+import pytest
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
@@ -135,3 +137,18 @@ def test_sampling_bucket_is_stable_and_crc32_based() -> None:
     assert sampling_bucket(aid) == sampling_bucket(aid)
     assert sampling_bucket(aid) == (zlib.crc32(aid.encode("utf-8")) % 1000) / 1000.0
     assert 0.0 <= sampling_bucket(aid) < 1.0
+
+
+async def test_capture_sends_no_extraction_logic(env: WorkflowEnvironment) -> None:
+    fake = FakeXmemoryInstance()
+    with pytest.warns(DeprecationWarning, match="extraction_logic"):
+        auto_capture = AutoCaptureConfig(project=lambda name, result: f"[{name}] {result}", extraction_logic="deep")
+    await _run(env, fake, auto_capture)
+    [capture] = [c for c in fake.calls if c.method == "write_async"]
+    assert "extraction_logic" not in capture.kwargs
+
+
+def test_auto_capture_without_extraction_logic_does_not_warn() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        AutoCaptureConfig(project=lambda name, result: None)

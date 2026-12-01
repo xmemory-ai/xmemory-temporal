@@ -16,6 +16,7 @@ and a capture failure never fails that activity.
 import asyncio
 import logging
 import time
+import warnings
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -53,11 +54,22 @@ class AutoCaptureConfig:
     # Fraction of eligible activities to capture. Defaults to 1.0 (sampling is
     # opt-in). Deterministic per activity id, so a retry samples the same way.
     sample_rate: float = 1.0
-    extraction_logic: str = "fast"
+    # Deprecated and ignored: xmemory runs one extraction pipeline for every write.
+    extraction_logic: str | None = None
     # Ceiling on what a capture enqueue may add to the wrapped activity's
     # elapsed time. The interceptor lowers it further when less than this is
     # left of the activity's deadline.
     capture_timeout_seconds: float = 5.0
+
+    def __post_init__(self) -> None:
+        if self.extraction_logic is not None:
+            warnings.warn(
+                "AutoCaptureConfig.extraction_logic is deprecated and ignored: xmemory runs one "
+                "extraction pipeline for every write. Remove it.",
+                DeprecationWarning,
+                # Past the dataclass-generated __init__, to the caller's line.
+                stacklevel=3,
+            )
 
 
 def build_auto_capture_interceptor(
@@ -121,12 +133,9 @@ class _AutoCaptureActivityInbound(ActivityInboundInterceptor):
         if budget is None:
             logger.debug("xmemory auto-capture skipped: the wrapped activity's deadline is spent")
             return
-        # Enqueue (write_async), not a full synchronous write. Deep extraction
-        # still happens server-side; we do not wait for it.
-        await asyncio.wait_for(
-            self._activities.write_start(WriteInput(text=text, extraction_logic=self._auto_capture.extraction_logic)),
-            timeout=budget,
-        )
+        # Enqueue (write_async), not a full synchronous write. Extraction still
+        # happens server-side; we do not wait for it.
+        await asyncio.wait_for(self._activities.write_start(WriteInput(text=text)), timeout=budget)
 
     def _capture_budget(self, started: float) -> float | None:
         deadline = activity.info().start_to_close_timeout or activity.info().schedule_to_close_timeout

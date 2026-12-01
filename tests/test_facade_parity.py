@@ -36,7 +36,9 @@ def test_read_shares_core_params() -> None:
 def test_write_shares_core_params() -> None:
     client_params = _params(AsyncInstanceAPI.write)
     facade_params = _params(WorkflowXmemory.write)
-    shared = {"text", "extraction_logic", "diff_engine"}
+    # `extraction_logic` is left out: the facade keeps it only as a deprecated,
+    # ignored parameter, so the client is free to drop it.
+    shared = {"text", "diff_engine"}
     assert shared <= client_params, shared - client_params
     assert shared <= facade_params, shared - facade_params
 

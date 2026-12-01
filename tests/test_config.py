@@ -1,5 +1,7 @@
 """Config: credential sourcing and the no-secret-in-history guarantee."""
 
+import warnings
+
 import pytest
 from pydantic import ValidationError
 
@@ -52,3 +54,18 @@ def test_client_timeout_below_every_activity_budget() -> None:
     defaults = [t.read_seconds, t.write_seconds, t.write_start_seconds, t.write_status_seconds]
     for budget in [*defaults, 0.5, 1, 2, 5, 6, 10, 3600]:
         assert client_timeout_seconds(budget) < budget
+
+
+def test_default_extraction_logic_is_deprecated_but_accepted() -> None:
+    with pytest.warns(DeprecationWarning, match="default_extraction_logic"):
+        cfg = XmemoryConfig(instance_id="inst-1", default_extraction_logic="fast")
+    assert cfg.instance_id == "inst-1"
+    # A config serialized by an earlier release still loads.
+    with pytest.warns(DeprecationWarning, match="default_extraction_logic"):
+        XmemoryConfig.model_validate_json('{"instance_id": "inst-1", "default_extraction_logic": "deep"}')
+
+
+def test_unset_extraction_logic_does_not_warn() -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        XmemoryConfig(instance_id="inst-1")

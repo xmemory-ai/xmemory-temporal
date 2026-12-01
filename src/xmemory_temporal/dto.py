@@ -74,6 +74,8 @@ class WriteInput:
     """
 
     text: str = ""
+    # Ignored, and never sent to xmemory. Kept so payloads already in workflow
+    # histories, which may carry it, still deserialize.
     extraction_logic: str | None = None
     diff_engine: bool | None = None
     structured_mutations: list[dict[str, Any]] | None = None

@@ -172,12 +172,11 @@ class XmemoryActivities:
         kwargs: dict[str, Any] = {}
         if request.structured_mutations is not None:
             # A structured write carries its own keys, so the server applies it
-            # without running the extractor; text and extraction_logic are moot.
+            # without running the extractor; text is moot.
             kwargs["structured_mutations"] = request.structured_mutations
             return kwargs
-        logic = request.extraction_logic or self._config.default_extraction_logic
-        if logic is not None:
-            kwargs["extraction_logic"] = logic
+        # No extraction mode, whatever the request or config carries: xmemory
+        # runs one extraction pipeline for every write.
         if request.diff_engine is not None:
             kwargs["diff_engine"] = request.diff_engine
         return kwargs
