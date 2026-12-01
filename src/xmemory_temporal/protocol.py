@@ -26,6 +26,8 @@ class XmemoryInstanceProtocol(Protocol):
         timeout: float | None = ...,
     ) -> Any: ...
 
+    # `diff_engine` is left out of both writes: the SDK accepts it but keeps it out of its typed signature, and the
+    # activities pass it by keyword only when a caller sets it.
     async def write(
         self,
         text: str = ...,
@@ -33,7 +35,6 @@ class XmemoryInstanceProtocol(Protocol):
         structured_mutations: Any = ...,
         # Accepted and ignored by the SDK; this package never passes it.
         extraction_logic: Any = ...,
-        diff_engine: bool | None = ...,
         timeout: float | None = ...,
     ) -> Any: ...
 
@@ -44,7 +45,6 @@ class XmemoryInstanceProtocol(Protocol):
         structured_mutations: Any = ...,
         # Accepted and ignored by the SDK; this package never passes it.
         extraction_logic: Any = ...,
-        diff_engine: bool | None = ...,
         timeout: float | None = ...,
     ) -> Any: ...
 

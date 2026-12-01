@@ -1,15 +1,18 @@
 """Activities in isolation, via ``ActivityEnvironment``."""
 
 import dataclasses
+import json
 import warnings
 from datetime import timedelta
 
+import httpx
 import pytest
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from xmemory_temporal import XmemoryConfig, XmemoryTimeouts, errors
 from xmemory_temporal.activities import XmemoryActivities
+from xmemory_temporal.client_factory import open_instance
 from xmemory_temporal.dto import ReadInput, WriteInput, WriteStatusInput
 
 from .fakes import FakeXmemoryInstance, api_error
@@ -62,6 +65,32 @@ async def test_text_write_sends_no_extraction_logic(
     )
     assert fake.calls[-1].method == ("write" if activity_name == "write" else "write_async")
     assert "extraction_logic" not in fake.calls[-1].kwargs
+
+
+async def test_the_real_client_puts_no_extraction_logic_on_the_wire() -> None:
+    # The test above sees what reaches the client. This one reads the bodies the SDK
+    # builds, where an SDK that filled in a mode of its own would show it.
+    bodies: list[tuple[str, dict[str, object]]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        bodies.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"ids": [], "items": [{"write_id": "w1", "trace_id": "t1"}], "errors": []})
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        config = XmemoryConfig(instance_id="inst-1", default_extraction_logic="deep")
+    transport = httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="https://api.example.test")
+    async with transport, open_instance(config, api_key="k", http_client=transport) as instance:
+        acts = XmemoryActivities(config)
+        acts.bind(instance)
+        for activity in (acts.write, acts.write_start):
+            await ActivityEnvironment().run(activity, WriteInput(text="Alice likes tea", extraction_logic="fast"))
+
+    sent = [(path, body.get("text"), "extraction_logic" in body) for path, body in bodies]
+    assert sent == [
+        ("/instances/inst-1/write", "Alice likes tea", False),
+        ("/instances/inst-1/write_async", "Alice likes tea", False),
+    ]
 
 
 async def test_write_status_projects_enum_to_str() -> None:

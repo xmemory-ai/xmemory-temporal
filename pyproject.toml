@@ -22,7 +22,7 @@ dependencies = [
     "temporalio>=1.30,<2",
     # 0.12 is the floor for structured writes (`structured_mutations`). It is also
     # MIT, matching this package's license, as every release from 0.11 on is.
-    "xmemory-ai>=0.12",
+    "xmemory-ai>=0.28.2",
 ]
 
 # NOTE: `httpx` and `pydantic` arrive transitively via `xmemory-ai`. Do not pin
