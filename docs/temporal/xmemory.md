@@ -138,6 +138,8 @@ xmemory errors become `ApplicationError`s with stable `type` strings you can mat
 
 The durable-write loop adds `XmemoryWriteFailed`, `XmemoryWriteNotFound`, and `XmemoryWriteTimeout`, all non-retryable.
 
+A write that leaves out a key field, or a required field that has no default, or that clears one, is refused whole and stores nothing; only a bulk update in a text write that would clear a required field is declined on its own and reported, while the rest of the write goes on. `write` raises `XmemoryBadRequest` for a refused write. A durable write raises `XmemoryBadRequest` as it starts for most structured writes, and `XmemoryWriteFailed` once its status reports the refusal, for a text write or a structured write whose clear a later change in it might settle. The same write is refused again however often it is sent, so neither type is retried.
+
 When the language-model provider behind xmemory refuses the service's own credentials, account or endpoint, a write fails with `SERVICE_UNAVAILABLE` (`XmemoryServerError`, retryable), not a final `INVALID_INPUT`: nothing in your input can fix it, and the write succeeds once the service is reconfigured. A durable write that fails this way still raises `XmemoryWriteFailed`.
 
 ## Keep credentials and sensitive text out of history
