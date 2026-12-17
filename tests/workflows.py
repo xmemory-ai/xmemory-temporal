@@ -4,7 +4,7 @@ Kept in one module so the same workflows are registered by every test and the
 replayer sees a stable set of workflow types.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from temporalio import activity, workflow
@@ -164,8 +164,8 @@ class ExtractionLogicWorkflow:
 
 @workflow.defn
 class WhenAndWhereWorkflow:
-    """Writes saying when and where they were said, by a ``date``, then one naming none, one by a ``datetime``, and
-    one naming all three empty."""
+    """Writes saying when and where they were said, by a ``date``, then one naming none, one by a ``datetime`` whose
+    own day is a day before its day in UTC, and one naming all three empty."""
 
     @workflow.run
     async def run(self, text: str) -> str:
@@ -176,6 +176,6 @@ class WhenAndWhereWorkflow:
             text, reference_date="2026-03-04", locale="de-DE", timezone="Europe/Berlin", poll_interval=timedelta(0)
         )
         await mem.write(text)
-        await mem.write(text, reference_date=datetime(2026, 3, 4, 23, 30))
+        await mem.write(text, reference_date=datetime(2026, 3, 4, 23, 30, tzinfo=timezone(timedelta(hours=-5))))
         await mem.write(text, reference_date="", locale="", timezone="")
         return out.write_status

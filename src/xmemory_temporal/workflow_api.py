@@ -135,8 +135,11 @@ class WorkflowXmemory:
         they apply deterministically and are safe to retry. ``reference_date``
         (a ``date``, a ``datetime`` sending its own day, or a ``YYYY-MM-DD``
         string), ``locale`` and ``timezone`` say when and where the write was
-        said; each is sent only when given and not empty. The locale and the
-        zone read only values given to a field that declares a matching
+        said; each is sent only when given and not empty. ``locale`` is a
+        language and region tag the API accepts, such as ``de-DE``: a bare
+        language such as ``en``, or a tag outside the API's set, is refused
+        before anything is written, and the write fails without a retry. The
+        locale and the zone read only values given to a field that declares a matching
         ``format``. ``reference_date`` reads a text write only, as structured
         mutations give their dates in full, and the zone also dates a text
         write that names no ``reference_date``. ``workflow.now()`` is in UTC: for the day in the
