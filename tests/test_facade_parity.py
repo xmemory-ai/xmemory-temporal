@@ -38,7 +38,7 @@ def test_write_shares_core_params() -> None:
     facade_params = _params(WorkflowXmemory.write)
     # `extraction_logic` is left out: the facade keeps it only as a deprecated,
     # ignored parameter, so the client is free to drop it.
-    shared = {"text", "diff_engine"}
+    shared = {"text", "diff_engine", "reference_date", "locale", "timezone"}
     assert shared <= client_params, shared - client_params
     assert shared <= facade_params, shared - facade_params
 

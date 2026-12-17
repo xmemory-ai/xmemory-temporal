@@ -35,6 +35,9 @@ class XmemoryInstanceProtocol(Protocol):
         structured_mutations: Any = ...,
         # Accepted and ignored by the SDK; this package never passes it.
         extraction_logic: Any = ...,
+        reference_date: Any = ...,
+        locale: str | None = ...,
+        timezone: str | None = ...,
         timeout: float | None = ...,
     ) -> Any: ...
 
@@ -45,6 +48,9 @@ class XmemoryInstanceProtocol(Protocol):
         structured_mutations: Any = ...,
         # Accepted and ignored by the SDK; this package never passes it.
         extraction_logic: Any = ...,
+        reference_date: Any = ...,
+        locale: str | None = ...,
+        timezone: str | None = ...,
         timeout: float | None = ...,
     ) -> Any: ...
 

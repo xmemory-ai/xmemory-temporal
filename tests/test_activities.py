@@ -304,3 +304,84 @@ def test_write_input_payload_with_extraction_logic_still_decodes() -> None:
     )
     [decoded] = DataConverter.default.payload_converter.from_payloads([payload], [WriteInput])
     assert decoded == WriteInput(text="remember this", extraction_logic="deep")
+
+
+_WHEN_AND_WHERE = {"reference_date": "2026-03-04", "locale": "de-DE", "timezone": "Europe/Berlin"}
+
+
+@pytest.mark.parametrize("activity_name", ["write", "write_start"])
+@pytest.mark.parametrize("structured", [False, True], ids=["text", "structured"])
+async def test_a_write_hands_the_client_when_and_where_it_was_said(activity_name: str, structured: bool) -> None:
+    # A text or a structured write alike: each of the three reaches the client as given.
+    fake = FakeXmemoryInstance()
+    acts = _acts(fake)
+    request = (
+        WriteInput(structured_mutations=[{"object_mutation": {"object_type": "Customer"}}])
+        if structured
+        else WriteInput(text="x")
+    )
+    said = dataclasses.replace(request, reference_date="2026-03-04", locale="de-DE", timezone="Europe/Berlin")
+    await ActivityEnvironment().run(getattr(acts, activity_name), said)
+    assert {name: fake.calls[-1].kwargs.get(name) for name in _WHEN_AND_WHERE} == _WHEN_AND_WHERE
+
+
+@pytest.mark.parametrize("activity_name", ["write", "write_start"])
+async def test_a_write_sends_only_what_it_names_of_when_and_where(activity_name: str) -> None:
+    fake = FakeXmemoryInstance()
+    acts = _acts(fake)
+    await ActivityEnvironment().run(getattr(acts, activity_name), WriteInput(text="Alice likes tea", locale="en-GB"))
+    assert fake.calls[-1].kwargs.get("locale") == "en-GB"
+    assert "reference_date" not in fake.calls[-1].kwargs
+    assert "timezone" not in fake.calls[-1].kwargs
+
+
+@pytest.mark.parametrize("activity_name", ["write", "write_start"])
+async def test_a_write_naming_them_empty_sends_none(activity_name: str) -> None:
+    fake = FakeXmemoryInstance()
+    acts = _acts(fake)
+    empty = WriteInput(text="Alice likes tea", reference_date="", locale="", timezone="")
+    await ActivityEnvironment().run(getattr(acts, activity_name), empty)
+    assert not set(_WHEN_AND_WHERE) & set(fake.calls[-1].kwargs)
+
+
+async def test_the_real_client_puts_when_and_where_on_the_wire() -> None:
+    # The bodies the SDK builds: the three go out as given, and a write that names
+    # none of them sends none.
+    bodies: list[dict[str, object]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"ids": [], "items": [{"write_id": "w1", "trace_id": "t1"}], "errors": []})
+
+    config = XmemoryConfig(instance_id="inst-1")
+    transport = httpx.AsyncClient(transport=httpx.MockTransport(answer), base_url="https://api.example.test")
+    async with transport, open_instance(config, api_key="k", http_client=transport) as instance:
+        acts = XmemoryActivities(config)
+        acts.bind(instance)
+        for activity in (acts.write, acts.write_start):
+            await ActivityEnvironment().run(
+                activity,
+                WriteInput(
+                    text="Alice likes tea", reference_date="2026-03-04", locale="de-DE", timezone="Europe/Berlin"
+                ),
+            )
+        await ActivityEnvironment().run(acts.write, WriteInput(text="Alice likes tea"))
+
+    sent = [{name: body.get(name) for name in _WHEN_AND_WHERE} for body in bodies]
+    assert sent[:2] == [_WHEN_AND_WHERE, _WHEN_AND_WHERE]
+    assert not set(_WHEN_AND_WHERE) & set(bodies[2])
+
+
+def test_write_input_payload_from_before_1_3_still_decodes() -> None:
+    # Activity inputs scheduled by 1.2.x carry none of the three; a worker running
+    # this build reads them as not set.
+    from temporalio.api.common.v1 import Payload
+    from temporalio.converter import DataConverter
+
+    payload = Payload(
+        metadata={"encoding": b"json/plain"},
+        data=b'{"diff_engine":null,"extraction_logic":null,"structured_mutations":null,"text":"remember this"}',
+    )
+    [decoded] = DataConverter.default.payload_converter.from_payloads([payload], [WriteInput])
+    assert decoded == WriteInput(text="remember this")
+    assert (decoded.reference_date, decoded.locale, decoded.timezone) == (None, None, None)

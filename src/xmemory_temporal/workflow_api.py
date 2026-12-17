@@ -5,7 +5,7 @@ agent call sites keep working and just dispatch to an activity. Replay-safe by
 construction: only ``execute_activity`` and ``sleep``, no I/O or wall-clock.
 """
 
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
@@ -125,12 +125,26 @@ class WorkflowXmemory:
         extraction_logic: str | None = None,
         diff_engine: bool | None = None,
         structured_mutations: list[dict[str, Any]] | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
     ) -> WriteOutput:
         """Write memory, from free ``text`` or explicit ``structured_mutations``.
 
         Structured mutations carry their own primary keys and skip extraction, so
-        they apply deterministically and are safe to retry. ``extraction_logic``
-        is deprecated and ignored.
+        they apply deterministically and are safe to retry. ``reference_date``
+        (a ``date``, a ``datetime`` sending its own day, or a ``YYYY-MM-DD``
+        string), ``locale`` and ``timezone`` say when and where the write was
+        said; each is sent only when given and not empty. The locale and the
+        zone read only values given to a field that declares a matching
+        ``format``. ``reference_date`` reads a text write only, as structured
+        mutations give their dates in full, and the zone also dates a text
+        write that names no ``reference_date``. ``workflow.now()`` is in UTC: for the day in the
+        write's zone, compute it outside the workflow (where it is started, or
+        in an activity) and pass it in as a ``YYYY-MM-DD`` string. An xmemory
+        API that predates ``locale`` and ``timezone`` refuses a write that
+        names them.
+        ``extraction_logic`` is deprecated and ignored.
         """
         _warn_if_extraction_logic("write", extraction_logic)
         return await workflow.execute_activity(
@@ -139,6 +153,9 @@ class WorkflowXmemory:
                 text=text,
                 diff_engine=diff_engine,
                 structured_mutations=structured_mutations,
+                reference_date=_iso_date(reference_date),
+                locale=locale,
+                timezone=timezone,
             ),
             result_type=WriteOutput,
             start_to_close_timeout=self._write_timeout,
@@ -155,9 +172,13 @@ class WorkflowXmemory:
         extraction_logic: str | None = None,
         diff_engine: bool | None = None,
         structured_mutations: list[dict[str, Any]] | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
     ) -> WriteStartOutput:
         """Enqueue a write and return its id, without waiting for it to finish.
 
+        ``reference_date``, ``locale`` and ``timezone`` are as for ``write``.
         ``extraction_logic`` is deprecated and ignored.
         """
         _warn_if_extraction_logic("write_async_start", extraction_logic)
@@ -167,6 +188,9 @@ class WorkflowXmemory:
                 text=text,
                 diff_engine=diff_engine,
                 structured_mutations=structured_mutations,
+                reference_date=_iso_date(reference_date),
+                locale=locale,
+                timezone=timezone,
             ),
             result_type=WriteStartOutput,
             start_to_close_timeout=self._write_start_timeout,
@@ -191,6 +215,9 @@ class WorkflowXmemory:
         extraction_logic: str | None = None,
         diff_engine: bool | None = None,
         structured_mutations: list[dict[str, Any]] | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         poll_interval: timedelta | None = None,
         max_poll_interval: timedelta | None = None,
         max_wait: timedelta = timedelta(minutes=15),
@@ -204,7 +231,8 @@ class WorkflowXmemory:
         idempotent, freely-retryable polls.
 
         A ``not_found`` is terminal immediately: ``write_async`` is transactional,
-        so the id it returns is always queryable. ``extraction_logic`` is
+        so the id it returns is always queryable. ``reference_date``,
+        ``locale`` and ``timezone`` are as for ``write``. ``extraction_logic`` is
         deprecated and ignored.
         """
         _warn_if_extraction_logic("write_durable", extraction_logic)
@@ -212,6 +240,9 @@ class WorkflowXmemory:
             text,
             diff_engine=diff_engine,
             structured_mutations=structured_mutations,
+            reference_date=reference_date,
+            locale=locale,
+            timezone=timezone,
         )
 
         # `is not None`, not `or`: timedelta(0) is falsy, so `or` would silently
@@ -291,6 +322,18 @@ class WorkflowXmemory:
         if self._include_content:
             return f"{label}: {content[:60]}"
         return f"{label}: {len(content)} chars"
+
+
+def _iso_date(reference_date: date | str | None) -> str | None:
+    """A ``date`` as ``YYYY-MM-DD`` and a ``datetime`` as its own day, as the client sends them; a string or None
+    as given.
+
+    Done here rather than in the activity so the workflow history holds the
+    plain string the activity input round-trips as.
+    """
+    if isinstance(reference_date, datetime):
+        return reference_date.date().isoformat()
+    return reference_date.isoformat() if isinstance(reference_date, date) else reference_date
 
 
 def _warn_if_extraction_logic(op: str, extraction_logic: str | None) -> None:
