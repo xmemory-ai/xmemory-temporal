@@ -43,6 +43,19 @@ and the `extraction_logic` arguments are accepted, ignored and deprecated. 1.2.0
 extracts every text write the same way, as api.xmemory.ai does since 30 November 2026. An older
 self-hosted API runs its own default extraction for a write that names none.
 
+**When and where a write was said** (1.3.0). `write`, `write_async_start` and `write_durable` take
+`reference_date` (a `date`, a `datetime` sending its own day, or a `YYYY-MM-DD` string), `locale`
+(a language and region tag such as `de-DE`) and `timezone` (an IANA zone such as `Europe/Berlin`),
+and hand each to the client only when given and not empty, for a text or a structured write alike.
+The API accepts a fixed set of locale tags: a bare language such as `en`, or a tag outside that
+set, is refused before anything is written, and the write fails without a retry. The locale and the
+zone read only the values the write gives to a field that declares a matching `format`, never a
+stored one. `reference_date` reads a text write only, as structured mutations give their dates in
+full, and the zone also dates a text write that names no `reference_date`. `workflow.now()` is
+in UTC: for the day in the write's zone, compute it outside the workflow (where you start it, or
+in an activity) and pass it in as a `YYYY-MM-DD` string. 1.3.0 needs `xmemory-ai` 2.1.0 or
+later, and an xmemory API that predates `locale` and `timezone` refuses a write that names them.
+
 ## Quickstart
 
 Register the plugin on your **Client**; the Worker inherits it automatically:
