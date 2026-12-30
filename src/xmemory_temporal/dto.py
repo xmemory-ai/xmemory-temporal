@@ -79,6 +79,13 @@ class WriteInput:
     extraction_logic: str | None = None
     diff_engine: bool | None = None
     structured_mutations: list[dict[str, Any]] | None = None
+    # When and where the write was said: a `YYYY-MM-DD` date, a locale such as
+    # `de-DE` and an IANA zone such as `Europe/Berlin`. None or an empty string is
+    # not sent. Added in 1.3.0 with defaults, so payloads already in workflow
+    # histories still deserialize.
+    reference_date: str | None = None
+    locale: str | None = None
+    timezone: str | None = None
 
 
 @dataclass(frozen=True)

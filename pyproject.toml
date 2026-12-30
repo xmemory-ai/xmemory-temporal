@@ -1,6 +1,6 @@
 [project]
 name = "xmemory-temporal"
-version = "1.2.1"
+version = "1.3.0"
 description = "Temporal plugin for xmemory — durable agent memory as Temporal Activities"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,9 +20,9 @@ dependencies = [
     # `SimplePlugin` and `execute_activity(..., summary=)` are the floor.
     # Capped below 2 because the plugin surface is young and still moving.
     "temporalio>=1.30,<2",
-    # 0.12 is the floor for structured writes (`structured_mutations`). It is also
-    # MIT, matching this package's license, as every release from 0.11 on is.
-    "xmemory-ai>=0.28.2",
+    # 2.1.0 is the floor: its writes take `reference_date`, `locale` and `timezone`.
+    # It is also MIT, matching this package's license, as every release from 0.11 on is.
+    "xmemory-ai>=2.1.0",
 ]
 
 # NOTE: `httpx` and `pydantic` arrive transitively via `xmemory-ai`. Do not pin

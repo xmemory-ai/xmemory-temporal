@@ -132,3 +132,33 @@ async def test_workflow_writes_send_no_extraction_logic(
     deprecations = [r for r in caplog.records if "extraction_logic is deprecated" in r.getMessage()]
     assert len(deprecations) == 1
     assert "xmemory write:" in deprecations[0].getMessage()
+
+
+async def test_workflow_writes_hand_when_and_where_to_xmemory(env: WorkflowEnvironment) -> None:
+    # A `date` goes as `YYYY-MM-DD`, a `datetime` as its day, a string as given,
+    # through write and the durable write's enqueue; a write naming none of them,
+    # or naming them empty, sends none.
+    from xmemory._models import WriteQueueStatus  # type: ignore[import-not-found]
+
+    from .workflows import WhenAndWhereWorkflow
+
+    fake = FakeXmemoryInstance()
+    fake.status_sequence([WriteQueueStatus.COMPLETED])
+    tq = f"tq-{uuid.uuid4()}"
+    async with Worker(env.client, task_queue=tq, workflows=[WhenAndWhereWorkflow], plugins=[_plugin(fake)]):
+        status = await env.client.execute_workflow(
+            WhenAndWhereWorkflow.run, "Alice likes tea", id=f"wf-{uuid.uuid4()}", task_queue=tq
+        )
+    assert status == "completed"
+    names = ("reference_date", "locale", "timezone")
+    writes = [
+        (c.method, {n: c.kwargs[n] for n in names if n in c.kwargs}) for c in fake.calls if c.method != "write_status"
+    ]
+    said = {"reference_date": "2026-03-04", "locale": "de-DE", "timezone": "Europe/Berlin"}
+    assert writes == [
+        ("write", said),
+        ("write_async", said),
+        ("write", {}),
+        ("write", {"reference_date": "2026-03-04"}),
+        ("write", {}),
+    ]

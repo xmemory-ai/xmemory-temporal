@@ -169,7 +169,17 @@ class XmemoryActivities:
         return project_write_status(result)
 
     def _write_kwargs(self, request: WriteInput) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {}
+        # When and where the write was said, for a text or a structured write
+        # alike; each is sent only when set and not empty.
+        kwargs: dict[str, Any] = {
+            name: value
+            for name, value in (
+                ("reference_date", request.reference_date),
+                ("locale", request.locale),
+                ("timezone", request.timezone),
+            )
+            if value is not None and value != ""
+        }
         if request.structured_mutations is not None:
             # A structured write carries its own keys, so the server applies it
             # without running the extractor; text is moot.
